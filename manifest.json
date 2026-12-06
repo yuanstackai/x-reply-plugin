@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "远栈 X 回复助手",
+  "name": "YS 回复助手",
   "version": "0.3.5",
   "description": "在 X 回复框旁生成候选回复（只起草、不自动发送），按去 AI 味规矩写，发送永远由人点。",
   "permissions": [
