@@ -2,6 +2,8 @@
 
 原生 JavaScript 编写的 Chrome Manifest V3 扩展。在 x.com 的内联及弹窗回复框旁提供「拟回复」，点选候选后填入编辑器，发布由用户操作。
 
+[下载 v0.3.5 ZIP](https://github.com/yuanstackai/x-reply-plugin/releases/download/v0.3.5/ys-reply-assistant-v0.3.5.zip)
+
 ## 功能
 
 - **回复起草**。在 X 的内联和弹窗回复框里生成候选，可选带上可见上文，也可以补充回复方向。
@@ -13,7 +15,7 @@
 
 ## 安装与使用
 
-1. 打开 Chrome 的 `chrome://extensions`，开启开发者模式，选择「加载已解压的扩展程序」，指向本仓库根目录。
+1. 下载并解压上面的 ZIP。打开 Chrome 的 `chrome://extensions`，开启开发者模式，点击「加载未打包的扩展程序」，选择解压后包含 `manifest.json` 的文件夹。从源码安装时，选择仓库根目录。
 2. 在「回复助手设置」中填写 API Key、选择模型。默认使用 OpenCode Go 的 `glm-5.3-flash`。
 3. 打开 X 帖子，点击「拟回复」。外文候选会显示中文译文，点选时填入候选原文。带图的帖子可以勾选「读图」，再生成候选。
 4. 用「稍后回复」保存待回复项。在工作台查看队列、确认筛选建议或维护风格档案。
