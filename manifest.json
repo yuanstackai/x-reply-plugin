@@ -1,0 +1,45 @@
+{
+  "manifest_version": 3,
+  "name": "远栈 X 回复助手",
+  "version": "0.3.5",
+  "description": "在 X 回复框旁生成候选回复（只起草、不自动发送），按去 AI 味规矩写，发送永远由人点。",
+  "permissions": [
+    "storage",
+    "scripting",
+    "sidePanel"
+  ],
+  "host_permissions": [
+    "https://x.com/*",
+    "https://api.openai.com/*",
+    "https://api.deepseek.com/*",
+    "https://opencode.ai/*"
+  ],
+  "optional_host_permissions": [
+    "https://pbs.twimg.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "assistant.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://x.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "回复助手设置"
+  },
+  "options_page": "popup.html"
+}

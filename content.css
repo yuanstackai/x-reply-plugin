@@ -1,0 +1,173 @@
+.ys-draft-widget {
+  display: block;
+  align-self: stretch;
+  min-width: 0;
+  max-width: 100%;
+  margin: 6px 0;
+}
+
+.ys-draft-btn {
+  padding: 4px 12px;
+  border: 1px solid #c9a86a;
+  border-radius: 999px;
+  background: #fdf6e3;
+  color: #7a5c14;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ys-draft-btn:hover { background: #f7ead0; }
+
+.ys-draft-panel,
+.ys-queue-panel {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 520px;
+  max-height: 40vh;
+  overflow: auto;
+  margin-top: 6px;
+  padding: 8px;
+  border: 1px solid #ddd;
+  border-radius: 12px;
+  background: #fffdf7;
+  color: #222;
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, .12);
+}
+
+.ys-draft-status:not(:empty) { margin: 2px 4px 6px; }
+
+.ys-item {
+  display: block;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1.45;
+  text-align: left;
+  overflow-wrap: inherit;
+  cursor: pointer;
+}
+
+.ys-item:hover { background: #f3ecd9; }
+
+.ys-item-translation {
+  display: block;
+  margin-top: 3px;
+  color: #60574a;
+  font-size: 13px;
+}
+
+.ys-options {
+  margin: 6px 4px 0;
+  color: #534d3f;
+  font-size: 13px;
+}
+
+.ys-options summary { cursor: pointer; }
+.ys-options label { display: block; margin-top: 6px; }
+
+.ys-context-preview {
+  max-height: 7em;
+  overflow: auto;
+  margin: 4px 0;
+  padding: 4px 8px;
+  border-inline-start: 2px solid #c9a86a;
+}
+
+.ys-intent {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 4px;
+  padding: 4px 6px;
+  border: 1px solid #c9bfa8;
+  border-radius: 6px;
+  background: #fff;
+  color: #222;
+  font: inherit;
+  resize: vertical;
+}
+
+.ys-panel-btn {
+  padding: 3px 9px;
+  border: 1px solid #c9a86a;
+  border-radius: 6px;
+  background: transparent;
+  color: #715412;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.ys-draft-widget button:disabled { opacity: .55; cursor: default; }
+
+.ys-widget-actions,
+.ys-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.ys-queue-btn,
+.ys-sample-btn {
+  padding: 4px 10px;
+  border: 1px solid #c9a86a;
+  border-radius: 999px;
+  background: #fffdf7;
+  color: #7a5c14;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ys-queue-btn:hover,
+.ys-sample-btn:hover,
+.ys-panel-btn:hover { background: #f3ecd9; }
+
+.ys-draft-widget button:focus-visible,
+.ys-draft-widget input:focus-visible,
+.ys-draft-widget textarea:focus-visible {
+  outline: 2px solid #725511;
+  outline-offset: 2px;
+}
+
+.ys-widget-status:not(:empty) {
+  margin-top: 4px;
+  color: inherit;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.ys-panel-actions { margin: 8px 4px 0; }
+
+.ys-media {
+  margin: 8px 4px 0;
+  font-size: 13px;
+}
+
+.ys-media label { cursor: pointer; }
+
+.ys-photo-preview {
+  display: flex;
+  gap: 6px;
+  margin-top: 5px;
+}
+
+.ys-photo-preview canvas {
+  box-sizing: border-box;
+  display: block;
+  width: min(40%, 120px);
+  height: 72px;
+  object-fit: contain;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  background: #f3ecd9;
+}

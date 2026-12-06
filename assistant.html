@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>远栈 X 回复助手</title>
+  <link rel="stylesheet" href="assistant.css">
+  <script defer src="review-panel.js"></script>
+  <script defer src="assistant.js"></script>
+</head>
+<body>
+  <main>
+    <header class="topbar">
+      <h1>远栈 X 回复助手</h1>
+      <a href="popup.html" target="_blank" rel="noopener">模型设置</a>
+    </header>
+
+    <section class="account-block" aria-label="账号">
+      <div class="account-row">
+        <label for="account">账号标签</label>
+        <select id="account" disabled>
+          <option value="">未识别账号</option>
+        </select>
+      </div>
+      <details id="add-account">
+        <summary>添加账号标签</summary>
+        <form id="account-form" class="inline-form">
+          <label class="sr-only" for="account-name">X 账号名</label>
+          <input id="account-name" required autocomplete="off" maxlength="16" pattern="@?[A-Za-z0-9_]{1,15}" placeholder="@账号名">
+          <button type="submit">添加</button>
+        </form>
+      </details>
+    </section>
+
+    <nav class="work-nav" aria-label="工作台">
+      <button type="button" id="show-queue" aria-controls="queue-page" aria-pressed="true">待回复</button>
+      <button type="button" id="show-review" aria-controls="review-page" aria-pressed="false">筛帖</button>
+      <button type="button" id="show-style" aria-controls="style-page" aria-pressed="false">风格档案</button>
+    </nav>
+
+    <p id="feedback" class="feedback" role="status" aria-live="polite"></p>
+
+    <section id="queue-page" class="page" aria-labelledby="show-queue">
+      <form id="queue-form" class="card">
+        <label for="post-url">添加 X 原帖</label>
+        <div class="inline-form">
+          <input id="post-url" type="url" required maxlength="2048" placeholder="https://x.com/…/status/…">
+          <button type="submit" class="primary">加入队列</button>
+        </div>
+      </form>
+      <p id="queue-empty" class="empty">正在加载队列…</p>
+      <ol id="queue-list" class="record-list"></ol>
+    </section>
+
+    <section id="review-page" class="page" aria-labelledby="show-review" hidden>
+      <div class="card stack">
+        <label for="review-tab">X 来源标签页</label>
+        <div class="inline-form">
+          <select id="review-tab" disabled><option value="">正在读取标签页…</option></select>
+          <button id="review-tabs-refresh" type="button">刷新</button>
+        </div>
+        <button id="review-capture" type="button" class="primary" disabled>读取当前可见帖</button>
+        <p class="hint">只读取所选标签页当前可见区域。再次读取会替换这个账号及来源的上一批。</p>
+      </div>
+
+      <p id="review-feedback" class="feedback" role="status" aria-live="polite"></p>
+
+      <nav class="review-sources" aria-label="本次浏览器会话保存的结果">
+        <button type="button" id="review-timeline" aria-pressed="true" aria-controls="review-batch">首页时间线</button>
+        <button type="button" id="review-notifications" aria-pressed="false" aria-controls="review-batch">通知</button>
+      </nav>
+
+      <p id="review-empty" class="empty">当前账号在这个来源还没有待查看的结果。</p>
+      <div id="review-batch" class="stack" hidden>
+        <p id="review-summary" class="hint"></p>
+        <div class="card stack">
+          <label for="review-topics">关注话题（可选）</label>
+          <input id="review-topics" maxlength="200" placeholder="例如：AI 工程、开发工具">
+          <p class="hint">点击筛选后，允许把这批帖子中适合分析的可见文字片段和你输入的话题发给模型设置中的服务。私密内容不发送。</p>
+          <button id="review-analyze" type="button" class="primary" disabled>用模型筛选</button>
+        </div>
+        <ol id="review-results" class="record-list"></ol>
+        <div class="review-confirm-row card" id="review-confirm-row" hidden>
+          <span id="review-selection" class="hint" aria-live="polite"></span>
+          <button id="review-confirm" type="button" class="primary" disabled>确认加入待回复</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="style-page" class="page" aria-labelledby="show-style" hidden>
+      <p id="style-unavailable" class="empty">请先选择或添加 X 账号标签。</p>
+      <div id="style-content" class="stack" hidden>
+        <form id="rules-form" class="card stack">
+          <div>
+            <label for="style-rules">风格规则</label>
+            <textarea id="style-rules" rows="4" maxlength="1200" placeholder="例如：一条回复只讲一个观点，语气自然。"></textarea>
+          </div>
+          <label class="checkbox"><input id="style-enabled" type="checkbox">起草时启用这个风格档案</label>
+          <label class="checkbox"><input id="style-share" type="checkbox">允许向模型发送我选中的原文样本</label>
+          <p class="hint">规则和样本保存在此浏览器。启用档案后，合格的模型请求会附带规则。允许发送样本时，每次最多附带 3 条已选原文。</p>
+          <button type="submit" class="primary">保存风格设置</button>
+        </form>
+
+        <form id="sample-form" class="card stack">
+          <label for="new-sample">添加自己的样本</label>
+          <textarea id="new-sample" rows="3" required maxlength="400" placeholder="粘贴能代表自己表达方式的文字"></textarea>
+          <button type="submit">保存到本机</button>
+        </form>
+        <p id="sample-empty" class="empty">这个账号还没有样本。</p>
+        <ul id="sample-list" class="record-list"></ul>
+      </div>
+    </section>
+  </main>
+
+  <template id="queue-template">
+    <li class="card stack">
+      <div class="queue-heading">
+        <div class="queue-origin">
+          <a class="original-link" target="_blank" rel="noopener noreferrer">打开原帖</a>
+          <p class="hint post-id"></p>
+        </div>
+        <time class="hint"></time>
+      </div>
+      <div class="queue-review hint stack" hidden>
+        <p class="queue-review-source"></p>
+        <p class="queue-review-reason"></p>
+        <p class="queue-review-angle"></p>
+      </div>
+      <div class="queue-actions">
+        <label class="status-label">状态
+          <select data-control="status">
+            <option value="pending">待回</option>
+            <option value="draft">有草稿</option>
+            <option value="handled">已处理</option>
+            <option value="confirmed">我已回复</option>
+            <option value="skipped">跳过</option>
+          </select>
+        </label>
+        <button class="quiet delete-entry" type="button" data-control="delete">删除</button>
+      </div>
+      <details>
+        <summary data-control="draft-summary">本地草稿</summary>
+        <form class="draft-form stack">
+          <label class="sr-only">本地草稿</label>
+          <textarea rows="4" maxlength="30000" data-control="draft"></textarea>
+          <button type="submit" data-control="save">保存草稿</button>
+        </form>
+      </details>
+    </li>
+  </template>
+
+  <template id="review-template">
+    <li class="card stack">
+      <div class="review-card-heading">
+        <span class="review-verdict"></span>
+        <a class="review-link" target="_blank" rel="noopener noreferrer">打开原帖</a>
+      </div>
+      <p class="review-excerpt"></p>
+      <p class="review-reason" hidden></p>
+      <p class="review-angle" hidden></p>
+      <label class="checkbox review-label" hidden><input class="review-check" type="checkbox"><span>加入待回复</span></label>
+      <p class="review-queued hint" hidden>已加入待回复</p>
+    </li>
+  </template>
+
+  <template id="sample-template">
+    <li class="card stack">
+      <p class="sample-preview"></p>
+      <details>
+        <summary data-control="sample-summary">编辑样本</summary>
+        <form class="sample-edit stack">
+          <label class="sr-only">样本原文</label>
+          <textarea rows="3" required maxlength="400" data-control="sample"></textarea>
+          <label class="checkbox"><input name="selected" type="checkbox" data-control="selected">选入可发送的样本</label>
+          <div class="inline-form sample-actions">
+            <button type="submit" data-control="save">保存样本</button>
+            <button class="quiet delete-sample" type="button" data-control="delete">删除样本</button>
+          </div>
+        </form>
+      </details>
+    </li>
+  </template>
+</body>
+</html>
