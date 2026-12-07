@@ -1,4 +1,6 @@
-importScripts("model-catalog.js", "assistant-state.js", "generation-transport.js", "reply-review.js");
+importScripts("model-catalog.js", "assistant-state.js", "generation-transport.js", "reply-review.js", "author-relations.js");
+
+const authorFacts = AuthorRelations.createCache(chrome.storage.session);
 
 chrome.storage.local.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" }).catch(() => {});
 
@@ -448,6 +450,14 @@ async function requestText({ model, apiKey, prompt, input, signal, timeoutMs = 2
   }
 }
 
+async function notifyAuthorFacts(updated, sourceTab) {
+  const tabs = await chrome.tabs.query({ url: "https://x.com/*" }).catch(() => []);
+  for (const tab of tabs) {
+    if (tab.id === sourceTab || !AuthorRelations.surface(tab.url)) continue;
+    chrome.tabs.sendMessage(tab.id, { type: "authorFacts:updated", ...updated }, { frameId: 0 }).catch(() => {});
+  }
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   let result;
   if (message?.type === "generateDraft") {
@@ -462,6 +472,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       readSettings: () => chrome.storage.local.get(["baseUrl", "apiKey", "model"]),
       readWorkspace: (account) => AssistantState.handle({ type: "assistant:workspace", account }, sender),
       callModel: requestText
+    });
+  } else if (message?.type === "authorFacts:read" || message?.type === "authorFacts:save") {
+    result = AuthorRelations.handleMessage(message, sender, chrome.runtime.id, authorFacts).then(({ updated, ...data }) => {
+      if (updated) notifyAuthorFacts(updated, sender.tab.id);
+      return data;
     });
   } else if (typeof message?.type === "string" && message.type.startsWith("assistant:")) {
     result = Promise.resolve().then(() => AssistantState.handle(message, sender));

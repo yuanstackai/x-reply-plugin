@@ -1,0 +1,48 @@
+.ys-author-card,
+.ys-author-result {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  gap: 2px 10px;
+  overflow-wrap: anywhere;
+}
+
+.ys-author-card {
+  border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  margin-top: 4px;
+  padding: 6px 0 0;
+}
+
+.ys-author-name { font-weight: 600; }
+.ys-author-counts { opacity: .85; }
+.ys-author-link { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.ys-author-link:hover { color: #1d9bf0; }
+.ys-author-status, .ys-author-event { border-radius: 5px; padding: 0 5px; }
+.ys-author-status { background: color-mix(in srgb, currentColor 9%, transparent); }
+.ys-author-event { border: 1px solid color-mix(in srgb, currentColor 22%, transparent); }
+
+.ys-author-filter {
+  background: inherit;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  padding: 8px 16px;
+  font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.ys-author-filter > summary { cursor: pointer; font-weight: 600; width: fit-content; }
+.ys-author-controls { align-items: center; display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+.ys-author-controls button, .ys-author-controls select {
+  background: transparent;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 6px;
+  color: inherit;
+  font: inherit;
+  padding: 3px 8px;
+}
+.ys-author-controls select option { background: Canvas; color: CanvasText; }
+.ys-author-controls button { cursor: pointer; }
+.ys-author-controls button:disabled { opacity: .55; cursor: wait; }
+.ys-author-note, .ys-author-empty { opacity: .8; }
+.ys-author-results { list-style: none; margin: 0; max-height: 21rem; overflow: auto; padding: 0; }
+.ys-author-result, .ys-author-empty { padding: 6px 0; }
+.ys-author-result + .ys-author-result { border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent); }

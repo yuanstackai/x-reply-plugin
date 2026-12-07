@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "YS 回复助手",
+  "name": "YS-X运营助手",
   "version": "0.3.5",
   "description": "在 X 回复框旁生成候选回复（只起草、不自动发送），按去 AI 味规矩写，发送永远由人点。",
   "permissions": [
@@ -29,17 +29,20 @@
         "https://x.com/*"
       ],
       "js": [
-        "content.js"
+        "content.js",
+        "author-relations.js",
+        "author-cards.js"
       ],
       "css": [
-        "content.css"
+        "content.css",
+        "author-cards.css"
       ],
       "run_at": "document_idle"
     }
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "回复助手设置"
+    "default_title": "YS-X运营助手"
   },
   "options_page": "popup.html"
 }
