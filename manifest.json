@@ -29,6 +29,16 @@
         "https://x.com/*"
       ],
       "js": [
+        "author-feed.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://x.com/*"
+      ],
+      "js": [
         "content.js",
         "author-relations.js",
         "author-cards.js"

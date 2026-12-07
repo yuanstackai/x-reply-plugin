@@ -2,15 +2,19 @@
   const primarySelector = 'main [data-testid="primaryColumn"]';
   const viewerSelector = '[data-testid="AppTabBar_Profile_Link"][href]';
   const authorSelector = '[data-testid="User-Name"]';
+  const noticeSelector = 'article[data-testid="notification"], article[data-testid="tweet"]';
   const cardClass = "ys-author-card";
   const panelClass = "ys-author-filter";
   const MAX_ROWS = 24;
+  const FEED_SOURCE = "ys-author-feed";
+  const feedFacts = new Map();
+  let feedViewer;
   const labels = {
     mutual: "互关", following: "你已关注", followsYou: "关注了你", none: "未互关", unknown: "互关未知"
   };
   const filters = [
-    ["all", "全部作者"], ["mutual", "已确认互关"], ["following", "我已关注"],
-    ["followsYou", "对方关注了我"], ["newFollower", "有新关注通知"], ["unknown", "互关未知"]
+    ["all", "全部关系"], ["mutual", "互关"], ["following", "我已关注"],
+    ["followsYou", "关注了我"], ["newFollower", "新关注通知"], ["unknown", "互关未知"]
   ];
   let activeViewer;
   let activeSurface;
@@ -59,6 +63,10 @@
     return [labels.unknown, ...directions].join(" · ");
   }
 
+  function knownFacts(author, saved) {
+    return { ...feedFacts.get(author), ...saved };
+  }
+
   function updateCard(node, author, data, newFollower = false) {
     const signature = JSON.stringify([author, data, newFollower]);
     if (node.dataset.ysAuthorFacts === signature) return;
@@ -68,15 +76,21 @@
     anchor.href = link.href;
     anchor.target = "_blank";
     anchor.rel = "noopener noreferrer";
+    anchor.setAttribute("aria-label", link.label + " @" + author);
     anchor.addEventListener("click", (event) => event.stopPropagation());
     const counts = "关注 " + (data?.followingCount ?? "未知") + " · 粉丝 " + (data?.followers ?? "未知");
-    node.replaceChildren(
-      element("span", "ys-author-name", "@" + author),
-      element("span", "ys-author-counts", counts),
-      element("span", "ys-author-status", describe(data)),
-      ...(newFollower ? [element("span", "ys-author-event", "有新关注通知")] : []),
-      anchor
-    );
+    const status = element("span", "ys-author-status", describe(data));
+    status.dataset.relation = AuthorRelations.relationship(data);
+    const metadata = element("div", "ys-author-metadata");
+    metadata.append(element("span", "ys-author-counts", counts), status);
+    if (newFollower) metadata.append(element("span", "ys-author-event", "新关注通知"));
+
+    const info = element("div", "ys-author-info");
+    if (node.classList.contains("ys-author-result")) {
+      info.append(element("span", "ys-author-name", "@" + author));
+    }
+    info.append(metadata);
+    node.replaceChildren(info, anchor);
   }
 
   async function readFacts(viewer, authors) {
@@ -89,17 +103,20 @@
   function renderTimeline(primary, viewer) {
     const authors = new Set();
     for (const post of primary.querySelectorAll('article[data-testid="tweet"]')) {
-      const card = post.querySelector(":scope > ." + cardClass);
       if (!inViewport(post) || post.parentElement.closest("article")) continue;
+      const card = post.querySelector("." + cardClass);
       const author = authorHandle(post);
       if (!author || author === viewer) {
         card?.remove();
         continue;
       }
+      const reply = post.querySelector('button[data-testid="reply"]');
+      const toolbar = reply?.closest('[role="group"]');
+      if (!toolbar || toolbar.closest("article") !== post) continue;
       authors.add(author);
       const node = card ?? element("div", cardClass);
-      updateCard(node, author, facts[author]);
-      if (!card) post.append(node);
+      updateCard(node, author, knownFacts(author, facts[author]));
+      if (toolbar.nextElementSibling !== node) toolbar.after(node);
     }
     const requested = [...authors].sort().slice(0, AuthorRelations.MAX_AUTHORS);
     const key = requested.join(",");
@@ -122,7 +139,7 @@
   function notificationAuthors(view, viewer) {
     const authors = new Map();
     const top = Math.max(0, view.node.getBoundingClientRect().bottom);
-    const notices = [...view.primary.querySelectorAll('article[data-testid="notification"], article[data-testid="tweet"]')]
+    const notices = [...view.primary.querySelectorAll(noticeSelector)]
       .filter((notice) => !notice.parentElement.closest("article") && inViewport(notice, top))
       .slice(0, MAX_ROWS);
     for (const notice of notices) {
@@ -142,31 +159,36 @@
 
   function renderNotifications(view) {
     const { authors, status, results, select, data } = view;
-    const matches = [...authors].filter(([author, newFollower]) => AuthorRelations.matchesFilter(select.value, data[author], newFollower));
-    status.textContent = matches.length + " 位匹配 · 本次读取 " + authors.size + " 位可见作者";
+    const rows = [...authors].map(([author, newFollower]) => ({ author, newFollower, evidence: knownFacts(author, data[author]) }));
+    const matches = rows.filter(({ newFollower, evidence }) => AuthorRelations.matchesFilter(select.value, evidence, newFollower));
+    const verified = rows.filter(({ evidence }) => AuthorRelations.relationship(evidence) !== "unknown").length;
+    status.textContent = select.value === "all"
+      ? "本屏 " + authors.size + " 位作者 · 已核实关系 " + verified + " 位"
+      : "匹配 " + matches.length + " 位 · 本屏 " + authors.size + " 位作者";
     if (!matches.length) {
-      results.replaceChildren(element("li", "ys-author-empty", authors.size ? "当前筛选没有匹配作者" : "当前视口没有可识别的通知作者"));
+      results.replaceChildren(element("li", "ys-author-empty", authors.size ? "本次读取的作者里没有符合这项关系的账号" : "当前屏幕没有可识别的通知作者，滚动后可重新读取"));
       return;
     }
-    results.replaceChildren(...matches.map(([author, newFollower]) => {
+    results.replaceChildren(...matches.map(({ author, newFollower, evidence }) => {
       const row = element("li", "ys-author-result");
-      updateCard(row, author, data[author], newFollower);
+      updateCard(row, author, evidence, newFollower);
       return row;
     }));
   }
 
   async function loadNotifications(view, scan = false) {
+    if (view.path !== location.pathname) return;
     const read = ++view.read;
     view.button.disabled = true;
     view.status.textContent = "正在读取作者信息…";
     if (scan) view.authors = notificationAuthors(view, view.viewer);
     try {
       const data = await readFacts(view.viewer, [...view.authors.keys()]);
-      if (read !== view.read || view.viewer !== activeViewer || panel !== view) return;
+      if (read !== view.read || view.viewer !== activeViewer || panel !== view || view.path !== location.pathname) return;
       view.data = data;
       renderNotifications(view);
     } catch {
-      if (read === view.read && panel === view) {
+      if (read === view.read && panel === view && view.path === location.pathname) {
         renderNotifications(view);
         view.status.textContent = "作者信息暂时不可用，可重新读取";
       }
@@ -176,15 +198,19 @@
   }
 
   function mountNotifications(primary, viewer) {
-    if (panel?.node.isConnected && panel.primary === primary && panel.viewer === viewer) return;
+    const path = location.pathname;
+    if (panel?.node.isConnected && panel.primary === primary && panel.viewer === viewer && panel.path === path) return;
     const navigation = [...primary.querySelectorAll("nav")].find((nav) =>
       [...nav.querySelectorAll("a[href]")].some((link) => AuthorRelations.surface(link.href) === "notifications"));
     if (!navigation) return;
+    const previous = panel?.viewer === viewer ? panel : null;
     panel?.node.remove();
     const root = element("details", panelClass);
+    root.open = previous?.node.open ?? false;
     const title = element("summary", "", "关系筛选");
     const controls = element("div", "ys-author-controls");
-    const button = element("button", "", "读取可见通知");
+    const button = element("button", "", "重新读取");
+    button.title = "重新读取当前屏幕上的通知作者";
     button.type = "button";
     const select = element("select");
     select.ariaLabel = "按关系筛选通知作者";
@@ -193,13 +219,15 @@
       option.value = value;
       select.append(option);
     }
-    const status = element("div", "ys-author-note", "读取当前视口中的通知作者");
+    if (previous) select.value = previous.select.value;
+    const status = element("div", "ys-author-note", "读取当前屏幕上的通知作者");
     status.setAttribute("aria-live", "polite");
     const results = element("ul", "ys-author-results");
-    const view = { node: root, primary, viewer, authors: new Map(), data: {}, results, status, select, button, read: 0 };
+    const view = { node: root, primary, navigation, path, viewer, authors: new Map(), data: {}, results, status, select, button, read: 0 };
     button.addEventListener("click", () => loadNotifications(view, true));
+    root.addEventListener("toggle", schedule);
     select.addEventListener("change", () => { if (view.read && !button.disabled) renderNotifications(view); });
-    controls.append(button, select);
+    controls.append(select, button);
     root.append(title, controls, status, results);
     navigation.after(root);
     panel = view;
@@ -247,6 +275,8 @@
     scheduled = false;
     const surface = AuthorRelations.surface(location.href);
     const viewer = viewerHandle();
+    if (viewer && feedViewer && viewer !== feedViewer) feedFacts.clear();
+    if (viewer) feedViewer = viewer;
     if (viewer !== activeViewer || surface !== activeSurface) {
       ++timelineRead;
       timelineKey = undefined;
@@ -261,8 +291,13 @@
     const primary = document.querySelector(primarySelector);
     if (!primary) return;
     if (surface === "timeline") renderTimeline(primary, viewer);
-    else if (surface === "notifications") mountNotifications(primary, viewer);
-    else {
+    else if (surface === "notifications") {
+      mountNotifications(primary, viewer);
+      const selected = panel?.navigation.querySelector('a[aria-selected="true"]');
+      if (panel?.node.open && !panel.read && selected?.pathname === location.pathname.replace(/\/$/, "") && primary.querySelector(noticeSelector)) {
+        loadNotifications(panel, true);
+      }
+    } else {
       const author = AuthorRelations.profileHandle(location.href);
       if (author) captureProfile(primary, viewer, author);
       else savedProfile = undefined;
@@ -293,8 +328,33 @@
     if (panel?.authors.has(message.author)) loadNotifications(panel);
   });
 
+  addEventListener("message", (event) => {
+    if (event.source !== window || event.origin !== location.origin || !AuthorRelations.surface(location.href)) return;
+    const message = event.data;
+    if (message?.source !== FEED_SOURCE || message.type !== "authors" || !Array.isArray(message.authors) || message.authors.length > 256) return;
+    const viewer = viewerHandle();
+    if (viewer && feedViewer && viewer !== feedViewer) feedFacts.clear();
+    if (viewer) feedViewer = viewer;
+    let refreshPanel = false;
+    for (const pair of message.authors) {
+      if (!Array.isArray(pair) || pair.length !== 2) continue;
+      const author = AuthorRelations.handle(pair[0]);
+      if (!author || author === viewer) continue;
+      const fields = AuthorRelations.normalizeEvidence(pair[1]);
+      if (!Object.keys(fields).length) continue;
+      const previous = feedFacts.get(author);
+      feedFacts.delete(author);
+      feedFacts.set(author, { ...previous, ...fields });
+      if (panel?.authors.has(author)) refreshPanel = true;
+    }
+    while (feedFacts.size > 256) feedFacts.delete(feedFacts.keys().next().value);
+    if (refreshPanel && panel.node.open && !panel.button.disabled) renderNotifications(panel);
+    schedule();
+  });
+  window.postMessage({ source: FEED_SOURCE, type: "read" }, location.origin);
+
   const observer = new MutationObserver(schedule);
-  observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["href", "data-testid", "aria-label"] });
+  observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["href", "data-testid", "aria-label", "aria-selected"] });
   addEventListener("scroll", schedule, { passive: true, capture: true });
   addEventListener("popstate", schedule);
   addEventListener("focus", refresh);

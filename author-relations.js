@@ -28,7 +28,7 @@ const AuthorRelations = (() => {
   function surface(value) {
     const pathname = xUrl(value)?.pathname;
     if (pathname === "/" || pathname === "/home") return "timeline";
-    if (/^\/notifications(?:\/(?:verified|mentions))?\/?$/.test(pathname ?? "")) return "notifications";
+    if (/^\/notifications(?:\/(?:priority|verified|mentions))?\/?$/.test(pathname ?? "")) return "notifications";
     return null;
   }
 
@@ -132,7 +132,7 @@ const AuthorRelations = (() => {
     throw new Error("作者信息与当前 X 页面不匹配");
   }
 
-  return { MAX_AGE, MAX_AUTHORS, handle, xUrl, profileHandle, surface, countText, relationship, matchesFilter, profileLink, createCache, handleMessage };
+  return { MAX_AGE, MAX_AUTHORS, handle, xUrl, profileHandle, surface, countText, relationship, matchesFilter, profileLink, normalizeEvidence, createCache, handleMessage };
 })();
 
 if (typeof module !== "undefined") module.exports = AuthorRelations;

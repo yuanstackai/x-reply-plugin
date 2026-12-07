@@ -11,7 +11,10 @@ function api() {
 }
 
 test("recognizes canonical profile routes and count text without guessing", () => {
-  const { profileHandle, countText } = api();
+  const { profileHandle, countText, surface } = api();
+  for (const route of ["/notifications", "/notifications/priority", "/notifications/mentions", "/notifications/verified"]) {
+    assert.equal(surface(route), "notifications");
+  }
   assert.equal(profileHandle("https://x.com/Example_1?ref=home"), "example_1");
   for (const url of [undefined, null, "", "https://x.com/notifications", "https://x.com/i", "https://x.com/foo/status/42", "https://x.example/foo"]) {
     assert.equal(profileHandle(url), null);
@@ -82,7 +85,7 @@ test("expires each observation independently and isolates results by signed-in v
 test("loads author cards through the existing MV3 entries", () => {
   const manifest = require("../manifest.json");
   assert.equal(manifest.manifest_version, 3);
-  const entry = manifest.content_scripts.find(({ matches }) => matches.includes("https://x.com/*"));
+  const entry = manifest.content_scripts.find(({ js }) => js.includes("author-cards.js"));
   assert.ok(entry.js.indexOf("author-relations.js") >= 0);
   assert.ok(entry.js.indexOf("author-cards.js") > entry.js.indexOf("author-relations.js"));
   assert.ok(entry.css.includes("author-cards.css"));
