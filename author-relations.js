@@ -27,7 +27,7 @@ const AuthorRelations = (() => {
 
   function surface(value) {
     const pathname = xUrl(value)?.pathname;
-    if (pathname === "/" || pathname === "/home") return "timeline";
+    if (/^\/(?:(?:home|search|hashtag\/[^/]+)\/?)?$/.test(pathname ?? "")) return "timeline";
     if (/^\/notifications(?:\/(?:priority|verified|mentions))?\/?$/.test(pathname ?? "")) return "notifications";
     return null;
   }

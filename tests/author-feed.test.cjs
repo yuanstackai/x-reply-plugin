@@ -45,9 +45,10 @@ test("merges duplicate partial records without turning omissions into false", ()
   ]);
 });
 
-test("observes only expected feed, notifications or user lookups on the same X origin", () => {
+test("observes only expected feed, search, notifications or user lookups on the same X origin", () => {
   const { isAuthorResponse } = feed();
   assert.ok(isAuthorResponse("https://x.com/i/api/graphql/hash/HomeTimeline?variables=ignored"));
+  assert.ok(isAuthorResponse("/i/api/graphql/hash/SearchTimeline"));
   assert.ok(isAuthorResponse("/i/api/graphql/hash/NotificationsTimeline"));
   assert.ok(isAuthorResponse("/i/api/2/notifications/all.json"));
   assert.ok(isAuthorResponse("/i/api/2/notifications/priority.json"));
@@ -55,10 +56,39 @@ test("observes only expected feed, notifications or user lookups on the same X o
   assert.ok(isAuthorResponse("/i/api/graphql/hash/UserByScreenName"));
   for (const url of [
     "https://other.example/i/api/graphql/hash/HomeTimeline",
+    "https://other.example/i/api/graphql/hash/SearchTimeline",
     "/i/api/graphql/hash/CreateTweet",
     "/i/api/graphql/hash/DmInbox",
     "/i/api/1.1/friendships/show.json"
   ]) assert.equal(isAuthorResponse(url), false);
+});
+
+test("reads author evidence from native search responses on keyword and hashtag pages", async () => {
+  const { install } = feed();
+  const url = "https://x.com/i/api/graphql/hash/SearchTimeline";
+  const payload = { data: { search_by_raw_query: { search_timeline: { timeline: { instructions: [
+    { entries: [{ content: { itemContent: { tweet_results: { result: { core: { user_results: { result: user } } } } } } }] }
+  ] } } } } };
+
+  for (const pathname of ["/search?q=%23blue&f=live", "/hashtag/blue?src=hashtag_click"]) {
+    const messages = [];
+    const bus = new EventEmitter();
+    const page = {
+      location: new URL(pathname, "https://x.com"),
+      XMLHttpRequest: class {},
+      addEventListener: bus.on.bind(bus),
+      postMessage(message) { messages.push(message); },
+      fetch: async () => ({ ok: true, url, clone: () => ({ text: async () => JSON.stringify(payload) }) })
+    };
+    install(page);
+    await page.fetch(url);
+    await new Promise(resolve => setImmediate(resolve));
+    bus.emit("message", { source: page, origin: "https://x.com", data: { source: "ys-author-feed", type: "read" } });
+    const evidence = { source: "ys-author-feed", type: "authors", authors: [
+      ["example", { followingCount: "0", followers: "4,312", following: true, followedBy: false }]
+    ] };
+    assert.deepEqual(messages, [evidence, evidence], pathname);
+  }
 });
 
 test("reads native responses and replays early evidence without creating any requests", async () => {
@@ -113,5 +143,5 @@ test("installs observation in the page world before the timeline requests", () =
   const manifest = require("../manifest.json");
   const listener = manifest.content_scripts.find(({ world }) => world === "MAIN");
   assert.equal(listener?.run_at, "document_start");
-  assert.deepEqual(listener.js, ["author-feed.js"]);
+  assert.deepEqual(listener.js, ["reply-context.js", "author-feed.js"]);
 });

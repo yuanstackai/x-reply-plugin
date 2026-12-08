@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const root = path.join(__dirname, "..");
+const searchRoutes = ["/search?q=%23blue&f=live", "/hashtag/blue?src=hashtag_click"];
 
 function api() {
   const file = path.join(root, "author-relations.js");
@@ -38,6 +39,14 @@ test("requires evidence in both directions, and keeps follow notifications separ
   assert.equal(matchesFilter("newFollower", { followedBy: true }, false), false);
 });
 
+test("mounts author cards on X search and hashtag routes", () => {
+  const { surface } = api();
+  for (const route of searchRoutes) assert.equal(surface(route), "timeline", route);
+  for (const route of ["/hashtag", "/hashtag/blue/other", "/search/advanced", "https://x.example/search"]) {
+    assert.equal(surface(route), null, route);
+  }
+});
+
 test("routes follow and unfollow entry points to the native public profile", () => {
   const { profileLink } = api();
   assert.deepEqual(profileLink("Example", { following: true }), { href: "https://x.com/example", label: "去主页取关" });
@@ -58,6 +67,9 @@ test("only accepts top-frame X messages and prevents evidence writes for the wro
   const read = { type: "authorFacts:read", viewer: "me", authors: ["author"] };
   await assert.rejects(handleMessage(read, sender, "extension", cache));
   await handleMessage(read, { ...sender, url: "https://x.com/notifications" }, "extension", cache);
+  for (const route of searchRoutes) {
+    assert.deepEqual(await handleMessage(read, { ...sender, url: "https://x.com" + route }, "extension", cache), { facts: {} });
+  }
 });
 
 test("expires each observation independently and isolates results by signed-in viewer", async () => {

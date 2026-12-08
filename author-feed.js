@@ -1,10 +1,12 @@
 (() => {
   const ORIGIN = "https://x.com";
   const SOURCE = "ys-author-feed";
+  const THREAD_SOURCE = "ys-reply-thread";
+  const replyContext = typeof ReplyContext !== "undefined" ? ReplyContext : require("./reply-context.js");
   const LIMIT = 256;
   const MAX_BODY = 6_000_000;
   const OPERATIONS = new Set([
-    "HomeTimeline", "HomeLatestTimeline", "HomeForYouTimeline", "HomeMixerTimeline", "ListLatestTweetsTimeline",
+    "HomeTimeline", "HomeLatestTimeline", "HomeForYouTimeline", "HomeMixerTimeline", "ListLatestTweetsTimeline", "SearchTimeline",
     "NotificationsTimeline", "NotificationsTimelineMentions", "NotificationsTimelinePriority", "NotificationsTimelineVerified",
     "NotificationTimeline", "NotificationTimelineMentions", "NotificationTimelinePriority", "NotificationTimelineVerified",
     "UserByScreenName", "UserByRestId", "UserHoverCard"
@@ -21,8 +23,17 @@
     }
   }
 
+  function isConversationResponse(value) {
+    try {
+      const url = new URL(typeof value === "string" ? value : value?.url ?? value?.href, ORIGIN);
+      return url.origin === ORIGIN && /^\/i\/api\/graphql\/[^/]+\/(?:TweetDetail|TweetResultByRestId|TweetResultsByRestIds)$/.test(url.pathname);
+    } catch {
+      return false;
+    }
+  }
+
   function isFeed(path) {
-    return /^\/(?:home\/?|notifications(?:\/(?:mentions|priority|verified))?\/?)?$/.test(path);
+    return /^\/(?:home\/?|notifications(?:\/(?:mentions|priority|verified))?\/?|search\/?|hashtag\/[^/]+\/?)?$/.test(path);
   }
 
   function count(value) {
@@ -73,9 +84,26 @@
 
   function install(page) {
     const recent = new Map();
+    const posts = new Map();
+    const emitPosts = (rows) => page.postMessage({ source: THREAD_SOURCE, type: "posts", rows }, ORIGIN);
+    function kind(value) {
+      if (isConversationResponse(value)) return "thread";
+      if (isFeed(page.location.pathname) && isAuthorResponse(value)) return "authors";
+      return null;
+    }
     const emit = (authors) => page.postMessage({ source: SOURCE, type: "authors", authors }, ORIGIN);
 
-    function record(payload) {
+    function record(payload, type) {
+      if (type === "thread") {
+        const rows = replyContext.extract(payload);
+        for (const row of rows) {
+          posts.delete(row.id);
+          posts.set(row.id, row);
+        }
+        while (posts.size > replyContext.MAX_POSTS) posts.delete(posts.keys().next().value);
+        if (rows.length) emitPosts(rows);
+        return;
+      }
       if (!isFeed(page.location.pathname)) return;
       const authors = extractAuthors(payload);
       for (const [name, facts] of authors) {
@@ -87,27 +115,28 @@
       if (authors.length) emit(authors);
     }
 
-    function recordText(text) {
+    function recordText(text, type) {
       if (typeof text !== "string" || text.length > MAX_BODY) return;
       try {
-        record(JSON.parse(text));
+        record(JSON.parse(text), type);
       } catch {
         // X may return an empty or non-JSON response.
       }
     }
 
     page.addEventListener("message", (event) => {
-      if (event.source === page && event.origin === ORIGIN && event.data?.source === SOURCE && event.data?.type === "read") {
-        if (isFeed(page.location.pathname) && recent.size) emit([...recent]);
-      }
+      if (event.source !== page || event.origin !== ORIGIN || event.data?.type !== "read") return;
+      if (event.data.source === SOURCE && isFeed(page.location.pathname) && recent.size) emit([...recent]);
+      if (event.data.source === THREAD_SOURCE && posts.size) emitPosts([...posts.values()]);
     });
 
     const nativeFetch = page.fetch;
     page.fetch = function (...args) {
       const response = nativeFetch.apply(this, args);
-      if (isFeed(page.location.pathname) && isAuthorResponse(args[0])) {
+      const type = kind(args[0]);
+      if (type) {
         response.then((result) => {
-          if (result.ok && isAuthorResponse(result.url)) return result.clone().text().then(recordText);
+          if (result.ok && kind(result.url) === type) return result.clone().text().then((text) => recordText(text, type));
         }).catch(() => {});
       }
       return response;
@@ -116,21 +145,23 @@
     const prototype = page.XMLHttpRequest.prototype;
     const nativeOpen = prototype.open;
     const nativeSend = prototype.send;
-    const requests = new WeakSet();
+    const requests = new WeakMap();
     prototype.open = function (method, url, ...args) {
       const result = nativeOpen.call(this, method, url, ...args);
-      if (isFeed(page.location.pathname) && isAuthorResponse(url)) requests.add(this);
+      const type = kind(url);
+      if (type) requests.set(this, type);
       else requests.delete(this);
       return result;
     };
 
     prototype.send = function (...args) {
-      if (requests.has(this)) {
+      const type = requests.get(this);
+      if (type) {
         this.addEventListener("load", () => {
           try {
-            if (this.status < 200 || this.status >= 300 || !isAuthorResponse(this.responseURL)) return;
-            if (this.responseType === "json") record(this.response);
-            if (this.responseType === "" || this.responseType === "text") recordText(this.responseText);
+            if (this.status < 200 || this.status >= 300 || kind(this.responseURL) !== type) return;
+            if (this.responseType === "json") record(this.response, type);
+            if (this.responseType === "" || this.responseType === "text") recordText(this.responseText, type);
           } catch {
             // A failed read must not affect X's own response handling.
           }
@@ -141,5 +172,5 @@
   }
 
   if (typeof window !== "undefined" && window.location.origin === ORIGIN) install(window);
-  else if (typeof module !== "undefined") module.exports = { extractAuthors, isAuthorResponse, install };
+  else if (typeof module !== "undefined") module.exports = { extractAuthors, isAuthorResponse, isConversationResponse, install };
 })();

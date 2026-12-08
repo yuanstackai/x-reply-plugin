@@ -29,6 +29,7 @@
         "https://x.com/*"
       ],
       "js": [
+        "reply-context.js",
         "author-feed.js"
       ],
       "run_at": "document_start",
@@ -39,6 +40,7 @@
         "https://x.com/*"
       ],
       "js": [
+        "reply-context.js",
         "content.js",
         "author-relations.js",
         "author-cards.js"

@@ -72,14 +72,18 @@
 
 .ys-options summary { cursor: pointer; }
 .ys-options label { display: block; margin-top: 6px; }
+.ys-options label[hidden] { display: none; }
 
 .ys-context-preview {
-  max-height: 7em;
+  max-height: 10em;
   overflow: auto;
   margin: 4px 0;
   padding: 4px 8px;
   border-inline-start: 2px solid #c9a86a;
+  white-space: pre-wrap;
 }
+
+.ys-context-note { color: #60574a; font-size: 12px; margin: 3px 0; }
 
 .ys-intent {
   display: block;
@@ -157,6 +161,7 @@
 
 .ys-photo-preview {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-top: 5px;
 }

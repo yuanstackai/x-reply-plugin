@@ -15,6 +15,9 @@
   const QUOTE_SELECTOR = '[data-testid="quoteTweet"], [data-testid="quotedTweet"], [data-testid="card.wrapper"], [role="link"]:not(a)';
   const PROFILE_SELECTOR = '[data-testid="AppTabBar_Profile_Link"][href]';
   const PHOTO_SELECTOR = '[data-testid="tweetPhoto"] img[src]';
+  const VIDEO_SELECTOR = 'video, [data-testid="videoPlayer"]';
+  const CONVERSATION_SELECTOR = '[aria-label="时间线：对话"], [aria-label="時間軸：對話"], [aria-label="Timeline: Conversation"]';
+  const threadPosts = new Map();
   let activePanel;
   let currentAccount = getAccount();
 
@@ -103,9 +106,37 @@
       if (src.origin !== "https://pbs.twimg.com" || src.username || src.password || !src.pathname.startsWith("/media/")) continue;
       const imageId = src.pathname.slice("/media/".length).replace(/\.(?:jpe?g|png)$/i, "");
       if (imageId && !photos.has(imageId)) photos.set(imageId, { url: src.href, image });
-      if (photos.size === 2) break;
+      if (photos.size === 4) break;
     }
     return [...photos.values()];
+  }
+
+  function targetVideo(article) {
+    if (!article) return null;
+    const player = [...article.querySelectorAll(VIDEO_SELECTOR)].find((node) => isOwnContent(node, article));
+    if (!player) return null;
+    const video = player.matches("video") ? player : player.querySelector("video");
+    const cover = [video?.poster, ...[...player.querySelectorAll("img[src]")].map((img) => img.src)]
+      .find((url) => /^https:\/\/pbs\.twimg\.com\/(?:amplify_video_thumb|ext_tw_video_thumb|tweet_video_thumb)\//.test(url ?? ""));
+    return { video, cover };
+  }
+
+  function videoInput(post) {
+    const target = targetVideo(post.article) ?? targetVideo(post.originalArticle);
+    const video = target?.video;
+    if (video?.readyState >= 2 && video.videoWidth && (video.currentTime > 0 || !target.cover)) {
+      try {
+        const frame = document.createElement("canvas");
+        const scale = Math.min(1, 960 / Math.max(video.videoWidth, video.videoHeight));
+        frame.width = Math.max(1, Math.round(video.videoWidth * scale));
+        frame.height = Math.max(1, Math.round(video.videoHeight * scale));
+        frame.getContext("2d").drawImage(video, 0, 0, frame.width, frame.height);
+        return { kind: "frame", data: frame.toDataURL("image/jpeg", .76) };
+      } catch {
+        // Some X video players allow playback but keep their pixels cross-origin.
+      }
+    }
+    return target?.cover ? { kind: "cover", url: target.cover } : null;
   }
 
   function previewPhoto(photo, index, signal) {
@@ -180,14 +211,32 @@
     return photos.length ? photos : targetImages(post.originalArticle, post.id);
   }
 
-  function getVisibleEarlierText(article) {
-    const cell = article?.closest('[data-testid="cellInnerDiv"]');
-    const timeline = cell?.closest('[aria-label="时间线：对话"], [aria-label="Timeline: Conversation"]');
-    const previous = cell?.previousElementSibling;
-    if (!timeline || !previous?.matches('[data-testid="cellInnerDiv"]')) return "";
-    const previousArticle = previous.querySelector("article");
-    if (!previousArticle?.getClientRects().length) return "";
-    return getPostText(getPostBody(previousArticle)).slice(0, 800);
+  function postHandle(link) {
+    return link?.url.match(/^https:\/\/x\.com\/([a-z0-9_]{1,15})\/status\//i)?.[1] || "";
+  }
+
+  function conversationFor(post) {
+    const trace = ReplyContext.ancestors(threadPosts, post.id);
+    if (trace.complete || trace.turns.length) {
+      return { ...ReplyContext.limit(trace.turns, post.account), incomplete: !trace.complete };
+    }
+
+    const cell = (post.originalArticle || post.article)?.closest('[data-testid="cellInnerDiv"]');
+    const focalId = location.pathname.match(/\/status\/(\d+)(?:\/|$)/)?.[1];
+    const turns = [];
+    // X's detail timeline places its own ancestors before the focal post, and replies after it.
+    if (post.id && post.id === focalId && cell?.closest(CONVERSATION_SELECTOR)) {
+      for (let previous = cell.previousElementSibling; previous; previous = previous.previousElementSibling) {
+        if (!previous.matches('[data-testid="cellInnerDiv"]')) continue;
+        const article = previous.querySelector("article");
+        if (!article?.getClientRects().length) continue;
+        const link = articlePermalink(article);
+        if (!link || link.id === post.id || turns.some((row) => row.id === link.id)) continue;
+        const text = getPostText(getPostBody(article));
+        if (text) turns.unshift({ id: link.id, author: postHandle(link), text });
+      }
+    }
+    return { ...ReplyContext.limit(turns, post.account), incomplete: Boolean(turns.length || threadPosts.get(post.id)?.parentId) };
   }
 
   function getComposerText(editor) {
@@ -389,9 +438,10 @@
   function onDraftClick(widget, editor, sessionId) {
     const post = getPost(editor);
     const photos = photosForPost(post);
+    const video = targetVideo(post.article) ?? targetVideo(post.originalArticle);
     const state = openPanel(widget, editor, post, "ys-draft-panel", "拟回复");
     const { node: panel, status } = state;
-    if (!post.text && !photos.length) {
+    if (!post.text && !photos.length && !video) {
       status.textContent = "没读到帖子正文，先打开一条帖子再试";
       return;
     }
@@ -419,18 +469,41 @@
     summary.textContent = "补充上文或回复方向";
     options.appendChild(summary);
 
-    const previousText = getVisibleEarlierText(post.originalArticle || post.article);
+    const contextLabel = document.createElement("label");
     const useContext = document.createElement("input");
     useContext.type = "checkbox";
+    useContext.checked = true;
     useContext.className = "ys-use-context";
-    if (previousText) {
-      const label = document.createElement("label");
-      label.append(useContext, " 带上这条可见上文");
-      const preview = document.createElement("div");
-      preview.className = "ys-context-preview";
-      preview.textContent = previousText;
-      options.append(label, preview);
+    const contextCount = document.createElement("span");
+    contextLabel.append(useContext, contextCount);
+    const contextPreview = document.createElement("div");
+    contextPreview.className = "ys-context-preview";
+    const contextNote = document.createElement("div");
+    contextNote.className = "ys-context-note";
+    options.append(contextLabel, contextPreview, contextNote);
+
+    let earlier;
+    function syncConversation() {
+      earlier = conversationFor(post);
+      const count = earlier.turns.length;
+      contextLabel.hidden = !count;
+      contextPreview.hidden = !count;
+      contextCount.textContent = ` 带上前 ${count} 条对话上文`;
+      contextPreview.textContent = earlier.text;
+      contextNote.replaceChildren();
+      if (earlier.incomplete) contextNote.textContent = "当前显示已读取的上文，更早的回复可能还未加载。";
+      if (earlier.truncated) contextNote.append("较长的上文保留了片段。");
+      if (!count && !earlier.incomplete) contextNote.textContent = "当前未读到上文。";
+      if (post.url && post.id !== location.pathname.match(/\/status\/(\d+)(?:\/|$)/)?.[1] && (!count || earlier.incomplete)) {
+        const link = document.createElement("a");
+        link.href = post.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "在 X 打开对话";
+        contextNote.append(" ", link);
+      }
     }
+    syncConversation();
     const intentLabel = document.createElement("label");
     intentLabel.textContent = post.text ? "回复方向（可选）" : "图片内容或回复方向（可手动补充）";
     const intent = document.createElement("textarea");
@@ -440,12 +513,16 @@
     intent.placeholder = post.text ? "例如：想问这个改动怎么测出来的" : "例如：图里比较了两种方案的耗时";
     intentLabel.appendChild(intent);
     options.appendChild(intentLabel);
-    options.open = !post.text;
+    options.open = Boolean(earlier.turns.length) || !post.text;
 
     const previewsAbort = new AbortController();
     const useImages = document.createElement("input");
     useImages.type = "checkbox";
     useImages.className = "ys-use-images";
+    useImages.checked = Boolean(photos.length);
+    const useVideo = document.createElement("input");
+    useVideo.type = "checkbox";
+    useVideo.className = "ys-use-video";
     if (photos.length) {
       const media = document.createElement("div");
       media.className = "ys-media";
@@ -455,6 +532,18 @@
       previews.className = "ys-photo-preview";
       photos.forEach((photo, index) => previews.appendChild(previewPhoto(photo, index, previewsAbort.signal)));
       media.append(label, previews);
+      panel.appendChild(media);
+    }
+
+    if (video) {
+      const media = document.createElement("div");
+      media.className = "ys-media";
+      const label = document.createElement("label");
+      label.append(useVideo, " 带上视频画面（可选）");
+      const note = document.createElement("div");
+      note.className = "ys-context-note";
+      note.textContent = "可先播放到想参考的位置。生成时取当前一帧，无法截取时使用封面。";
+      media.append(label, note);
       panel.appendChild(media);
     }
 
@@ -469,10 +558,13 @@
     const shown = new Map();
     let request;
     let filling = false;
+    state.refreshThread = () => {
+      if (!request && isCurrent()) syncConversation();
+    };
     function refreshControls() {
       regenerate.disabled = Boolean(request) || filling;
       cancel.hidden = !request || filling;
-      for (const field of [useContext, useImages, intent]) field.disabled = Boolean(request) || filling;
+      for (const field of [useContext, useImages, useVideo, intent]) field.disabled = Boolean(request) || filling;
     }
 
     function finish(current, message) {
@@ -539,6 +631,7 @@
       } else if (result.type === "meta") {
         const details = [];
         if (result.imageCount) details.push(`读取 ${result.imageCount} 张图片`);
+        if (result.videoKind) details.push(result.videoKind === "frame" ? "带上视频当前画面" : "带上视频封面");
         if (result.styleInUse) details.push(`使用风格档案（${result.sampleCount || 0} 条样本）`);
         current.details = details.join(" · ");
         if (current.details) status.textContent = "正在拟… " + current.details;
@@ -562,21 +655,28 @@
         return;
       }
       const images = useImages.checked ? photoUrls : [];
+      const videoMedia = useVideo.checked ? videoInput(post) : null;
+      if (useVideo.checked && !videoMedia) {
+        status.textContent = "未读到视频画面。可先播放视频，或取消勾选再生成。";
+        return;
+      }
       const direction = intent.value.trim();
-      if (!post.text && !images.length && !direction) {
-        status.textContent = "这是图片帖。勾选读图后点生成，也可以手动补充图片内容。";
+      const hasMedia = images.length > 0 || Boolean(videoMedia);
+      if (!post.text && !hasMedia && !direction) {
+        status.textContent = "请选中图片或视频画面，或补充回复方向后再生成。";
         return;
       }
       const parameters = {
-        post: post.text || (!images.length ? direction : ""),
+        post: post.text || (!hasMedia ? direction : ""),
         sessionId,
-        context: useContext.checked ? previousText : "",
-        intent: (post.text || images.length) ? direction : "",
+        context: useContext.checked ? earlier.text : "",
+        intent: (post.text || hasMedia) ? direction : "",
         account: post.account,
         url: post.url,
         postLanguage: post.language,
         language: post.text ? "" : navigator.language,
-        images
+        images,
+        ...(videoMedia ? { videoMedia } : {})
       };
       generationUsedImages = Boolean(images.length);
       const current = {};
@@ -611,8 +711,8 @@
     cancel.addEventListener("click", () => {
       if (request) finish(request, "已取消生成。");
     });
-    if (photos.length) {
-      status.textContent = post.text ? "可选择是否读图，再点生成。" : "这是图片帖。勾选读图后点生成，也可以手动补充图片内容。";
+    if (photos.length || video || earlier.turns.length) {
+      status.textContent = "确认上文和媒体后，点击「生成」。";
     } else {
       run();
     }
@@ -708,6 +808,7 @@
     if (activePanel && !activePanel.isCurrent()) closePanel();
     const account = getAccount();
     const targetChanged = location.pathname !== currentPath || account !== currentAccount;
+    if (currentAccount && account && account !== currentAccount) threadPosts.clear();
     currentPath = location.pathname;
     currentAccount = account;
     for (const [editor, mounted] of widgets) {
@@ -736,6 +837,22 @@
       attach();
     });
   }
+
+  window.addEventListener("message", (event) => {
+    if (event.source !== window || event.origin !== location.origin || event.data?.source !== "ys-reply-thread"
+        || event.data.type !== "posts" || !Array.isArray(event.data.rows) || event.data.rows.length > ReplyContext.MAX_POSTS) return;
+    for (const value of event.data.rows) {
+      const row = ReplyContext.cleanPost(value);
+      if (!row) continue;
+      const previous = threadPosts.get(row.id);
+      if (previous && row.parentId === undefined) row.parentId = previous.parentId;
+      threadPosts.delete(row.id);
+      threadPosts.set(row.id, row);
+    }
+    while (threadPosts.size > ReplyContext.MAX_POSTS) threadPosts.delete(threadPosts.keys().next().value);
+    activePanel?.refreshThread?.();
+  });
+  window.postMessage({ source: "ys-reply-thread", type: "read" }, location.origin);
 
   // X 站内切页时会替换回复框，也可能先插入节点、再补上编辑器和工具栏标记。
   const observer = new MutationObserver(scheduleAttach);

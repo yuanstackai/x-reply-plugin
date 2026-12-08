@@ -10,7 +10,7 @@
   const MEDIA_TIMEOUT_MS = 8000;
   const IMAGE_TYPES = new Set(["image/jpeg", "image/png"]);
   const CANDIDATE_FIELDS = new Set(["anchor", "text", "translation", "source", "mediaIndex"]);
-  const MEDIA_URL = /^https:\/\/pbs\.twimg\.com\/media\/[A-Za-z0-9_-]+(?:\.(?:jpe?g|png))?(?:\?[A-Za-z0-9=_&-]+)?$/;
+  const MEDIA_URL = /^https:\/\/pbs\.twimg\.com\/(?:media\/|(?:(?:amplify_video_thumb|ext_tw_video_thumb)\/\d+\/(?:pu\/)?img\/|tweet_video_thumb\/))[A-Za-z0-9_-]+(?:\.(?:jpe?g|png))?(?:\?[A-Za-z0-9=_&-]+)?$/;
 
   async function readEventStream(response, { onText } = {}) {
     if (!response.body) throw new Error("生成接口未返回流式正文");
@@ -305,35 +305,49 @@
       }
       const bytes = await readImageBytes(response);
       const image = await normalizeImage(bytes, mimeType, signal);
-      const binary = [];
-      for (let offset = 0; offset < image.length; offset += 8192) {
-        binary.push(String.fromCharCode(...image.subarray(offset, offset + 8192)));
-      }
-      return "data:" + mimeType + ";base64," + btoa(binary.join(""));
+      return imageDataUrl(image, mimeType);
     } finally {
       if (response.body && !response.bodyUsed) response.body.cancel().catch(() => {});
     }
   }
 
+  function imageDataUrl(image, mimeType) {
+    const binary = [];
+    for (let offset = 0; offset < image.length; offset += 8192) {
+      binary.push(String.fromCharCode(...image.subarray(offset, offset + 8192)));
+    }
+    return "data:" + mimeType + ";base64," + btoa(binary.join(""));
+  }
+
+  async function loadVideoFrame(value, signal) {
+    if (typeof value !== "string" || value.length > 840000 || !/^data:image\/jpeg;base64,[a-z0-9+/]+={0,2}$/i.test(value)) {
+      throw new Error("视频画面不是受支持的 JPEG 图片");
+    }
+    try {
+      const bytes = Uint8Array.from(atob(value.slice("data:image/jpeg;base64,".length)), (character) => character.charCodeAt(0));
+      const image = await normalizeImage(bytes, "image/jpeg", signal);
+      return imageDataUrl(image, "image/jpeg");
+    } catch {
+      signal.throwIfAborted();
+      throw new Error("视频画面无法解码或转换");
+    }
+  }
+
   async function loadImages(urls, signal) {
-    if (!Array.isArray(urls) || urls.length > 2) throw new Error("一次最多读取两张媒体图片");
+    if (!Array.isArray(urls) || urls.length > 5) throw new Error("一次最多读取五张媒体画面");
     const allowed = urls.map(validateMediaUrl);
     if (!allowed.length) return [];
     const timeout = AbortSignal.timeout(MEDIA_TIMEOUT_MS);
     const downloadSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
-    const images = [];
     try {
-      for (const url of allowed) {
-        downloadSignal.throwIfAborted();
-        images.push(await loadImage(url, downloadSignal));
-      }
+      downloadSignal.throwIfAborted();
+      return await Promise.all(allowed.map((url) => loadImage(url, downloadSignal)));
     } catch (error) {
       if (signal?.aborted) signal.throwIfAborted();
       if (timeout.aborted) throw new Error("读取媒体图片超时");
       throw error;
     }
-    return images;
   }
 
-  globalThis.GenerationTransport = Object.freeze({ readEventStream, readCompletedObjects, loadImages });
+  globalThis.GenerationTransport = Object.freeze({ readEventStream, readCompletedObjects, loadImages, loadVideoFrame, validateMediaUrl });
 })();
